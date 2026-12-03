@@ -18,6 +18,7 @@ import '../../../shared/disclaimer/disclaimer_block.dart';
 import '../../../shared/widgets/classical_card.dart';
 import '../../../shared/widgets/guoxue_button.dart';
 import '../../ask_guidance/ask_question_template_panel.dart';
+import '../../zhouyi/takashima_reference_repository.dart';
 
 class TakashimaPage extends ConsumerStatefulWidget {
   const TakashimaPage({super.key});
@@ -28,6 +29,7 @@ class TakashimaPage extends ConsumerStatefulWidget {
 class _TakashimaPageState extends ConsumerState<TakashimaPage> {
   final _hexRepo = HexagramRepository();
   final _yaoRepo = YaoRepository();
+  final _takashimaRefRepo = TakashimaReferenceRepository();
   late final TakashimaSegmentCastEngine _engine =
       TakashimaSegmentCastEngine(hexRepo: _hexRepo, yaoRepo: _yaoRepo);
   final _questionController = TextEditingController();
@@ -252,7 +254,18 @@ class _TakashimaPageState extends ConsumerState<TakashimaPage> {
   Future<void> _initRepos() async {
     await _hexRepo.init();
     await _yaoRepo.init();
+    try {
+      await _takashimaRefRepo.init();
+    } catch (_) {
+      // Optional enrichment reference; never block hexagram casting.
+    }
     if (mounted) setState(() => _reposReady = true);
+  }
+
+  FullHexagramInfo? _findMutualHexagram(FullHexagramInfo primary) {
+    if (primary.lines.length != 6 || !_hexRepo.isReady) return null;
+    final l = primary.lines;
+    return _hexRepo.findByLines([l[1], l[2], l[3], l[2], l[3], l[4]]);
   }
 
   @override
@@ -704,6 +717,8 @@ class _TakashimaPageState extends ConsumerState<TakashimaPage> {
       final cr = _castResult!;
       final p = cr.primaryHexagram;
       final c = cr.changedHexagram;
+      final m = _findMutualHexagram(p);
+      final ref = _takashimaRefRepo.findByNumber(p.index);
       final my = cr.movingYao;
       final fq = _isFinancialQuestion(cr.question);
       final summary = '本卦' +
@@ -737,12 +752,39 @@ class _TakashimaPageState extends ConsumerState<TakashimaPage> {
             lineName: my.lineName,
             text: my.text,
             meaning: my.meaning),
+        mutualHexagram: m == null
+            ? null
+            : HexagramCard(
+                index: m.index,
+                name: m.name,
+                symbol: m.symbol,
+                upperTrigram: m.upper.name,
+                lowerTrigram: m.lower.name,
+                judgment: m.judgment,
+                image: m.image),
         changedHexagram: HexagramCard(
             index: c.index,
             name: c.name,
             symbol: c.symbol,
+            upperTrigram: c.upper.name,
+            lowerTrigram: c.lower.name,
             judgment: c.judgment,
             image: c.image),
+        chartSections: ref == null
+            ? null
+            : [
+                ChartSection(
+                  title: '高岛断法参考',
+                  rows: [
+                    MapEntry('大势', ref.coreTheme),
+                    MapEntry('取象', ref.readingAngle),
+                    MapEntry('时运', ref.categories.fortune),
+                    MapEntry('事业', ref.categories.career),
+                    MapEntry('财运', ref.categories.wealth),
+                    MapEntry('家宅', ref.categories.relationship),
+                  ],
+                ),
+              ],
         xiangDuan: _finalResult?['xiangDuan'] as String?,
         movingYaoAnalysis: _finalResult?['movingYaoAnalysis'] as String?,
         primaryHexagramAnalysis:

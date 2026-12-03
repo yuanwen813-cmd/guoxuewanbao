@@ -301,6 +301,8 @@ ARK_TIMEOUT_MS=270000
 
 ### 本机 Android 打包环境（2026-09-28 核对）
 
+2026-12-03 更新：沿用下列原有环境构建 `1.0.0+7`，官网固定下载文件与下载页文案同步为构建 7。APK 大小 24,684,044 字节（约 23.5 MiB），SHA-256 为 `f0ccc2c077afd9b95f13bb5a0e7b78ef927f5f1879f00eeacad8a23d41564f66`；包名保持 `com.guoxue.wanbaoxia`，`versionCode=7`，最低 Android 5.0。签名校验通过，证书 SHA-256（`6ab82a20664187ac41f2354f42619d6c00af0f414e76b7247aa3738162befa49`）与构建 6 一致，可以直接覆盖安装，不要先卸载，以免清除本机资料。本次包含高岛易断 64 卦独立资料库（含互卦/错卦/综卦、四维分类占断、单动爻关键提示与邵雍象数合参）、高岛起卦结果互卦与断法参考展示，以及高岛易断付费 AI 报告专属读法思路；未改动已冻结的 49 线段起卦算法与计费规则。Flutter 相关测试 98 项与服务端 12 组测试全部通过。下载页为 `https://guoxuewanbao.cn/download`，固定 APK 地址为 `https://guoxuewanbao.cn/downloads/guoxuewanbao-latest.apk`。
+
 构建 6 发布验证：APK release 构建、75 项相关 Flutter 测试以及与 Vercel 一致配置的 Web release 构建均成功。Android 构建产物、`web/downloads/guoxuewanbao-latest.apk` 与 Web 发布目录中的 APK 三者 SHA-256 一致。
 
 2026-10-08 更新：沿用下列原有环境构建 `1.0.0+6`，官网固定下载文件与下载页文案同步为构建 6。APK 大小 24,593,349 字节（约 23.5 MiB），SHA-256 为 `04ecb8b98ad21ae0e7e3a420828fe481d5efb6b4f0240775be953fa2c2ec192e`；包名保持 `com.guoxue.wanbaoxia`，最低 Android 5.0，包含 `arm64-v8a`、`armeabi-v7a`、`x86_64`。签名校验通过，证书 SHA-256 与构建 5 一致，可以直接覆盖安装，不要先卸载，以免清除本机资料。包含已验收的异步报告轮询、每日一卦当天报告恢复和报告 Markdown 展示；问事由 Vercel 执行，八字、紫微斗数和铁板神数仍由本机 Worker 执行。此次打包没有修改收费、提示词或业务逻辑；相关 Flutter 回归测试 75 项通过。仍沿用原测试签名，保留已有 Kotlin 元数据兼容性、Cupertino 字体与 APK 辅助元数据签名提示；尚未在实体手机验证安装及业务流程，不是应用市场正式发布包。下载页为 `https://guoxuewanbao.cn/download`，固定 APK 地址为 `https://guoxuewanbao.cn/downloads/guoxuewanbao-latest.apk`。

@@ -26,11 +26,12 @@ async function run() {
     userQuestion: '这个假期我的手臂会出问题吗？', castTimeUtc: '2026-09-29T01:34:06.952Z',
     primaryHexagram: { name: '地天泰', judgment: '小往大来，吉亨。' },
     movingYao: { lineName: '九三', text: '无平不陂，无往不复。' },
+    mutualHexagram: { name: '雷泽归妹', judgment: '征凶，无攸利。' },
     changedHexagram: { name: '地泽临' }, flags: { isMedical: true },
     featureId: 'internal-id', aiReports: [{ secret: 'old report' }] };
   const original = `问事\n原始起卦时间：2026-09-29T09:34:06.952+08:00\n原始资料：\n${JSON.stringify(source)}\n请解读。`;
   const formatted = normalizeReportUserPrompt(original);
-  for (const value of [source.userQuestion, source.castTimeUtc, '09:34:06.952+08:00', '地天泰', '九三', '无平不陂', '地泽临']) assert.ok(formatted.includes(value));
+  for (const value of [source.userQuestion, source.castTimeUtc, '09:34:06.952+08:00', '地天泰', '九三', '无平不陂', '雷泽归妹', '地泽临', '高岛易断思路']) assert.ok(formatted.includes(value));
   for (const value of ['isMedical', 'internal-id', 'old report', '"primaryHexagram"']) assert.ok(!formatted.includes(value));
   for (const raw of ['出生资料：1984-08-13 07:00 男', 'broken {', '{"other":true}']) {
     const prompt = `命盘\n原始资料：\n${raw}\n请解读。`;

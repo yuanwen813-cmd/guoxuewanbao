@@ -31,6 +31,12 @@ function formatReportSource(source) {
   }
   hexagram('互卦', source.mutualHexagram);
   hexagram('变卦', source.changedHexagram);
+  if (text(source.featureName) === '高岛易断') {
+    add(
+      '高岛易断思路',
+      '以单动爻爻辞为主断，本卦定当前大局，互卦察隐藏过程与潜在变数，变卦看后续演变；紧扣经文取象并区分主客体，结合所问之事（时运、事业营商、财运或感情家宅）给出克制务实的参考。',
+    );
+  }
   for (const section of Array.isArray(source.chartSections) ? source.chartSections : []) {
     if (!section || typeof section !== 'object') continue;
     add('资料分项', section.title);

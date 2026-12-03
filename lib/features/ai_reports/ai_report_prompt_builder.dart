@@ -38,10 +38,15 @@ String buildAiReportUserPrompt({
   } on FormatException {
     // Natal pages already provide a labelled plain-text birth/chart summary.
   }
+  final methodGuidance =
+      config.featureKey == AiReportFeatureKeys.gaodaoYiduan
+          ? '解读思路：按高岛易断法，以动爻爻辞为主断、本卦定局、互卦察隐情、变卦看趋势，紧扣经文取象并区分主客体。'
+          : null;
   return [
     config.featureName,
     '所问之事或关注方向：$focus',
     if (timeDescription != null) timeDescription,
+    if (methodGuidance != null) methodGuidance,
     '原始资料：',
     source,
     '请解读。',
