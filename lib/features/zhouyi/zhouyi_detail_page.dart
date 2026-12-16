@@ -3,12 +3,57 @@ import '../../app/theme/guoxue_colors.dart';
 import '../../app/theme/guoxue_typography.dart';
 import '../../shared/widgets/classical_card.dart';
 import '../../shared/widgets/app_back_button.dart';
+import 'zhouyi_guide_page.dart';
+import 'zhouyi_guide_registry.dart';
 import 'zhouyi_models.dart';
 
-/// 周易本经卦详情页 —— 卦名/卦象/上下卦/卦辞/象辞/爻辞/白话说明
-class ZhouyiDetailPage extends StatelessWidget {
+/// 周易本经卦详情页 —— 卦名/卦象/上下卦/卦辞/象辞/爻辞/白话说明/动画精解入口
+class ZhouyiDetailPage extends StatefulWidget {
   final ZhouyiHexagram hexagram;
-  const ZhouyiDetailPage({super.key, required this.hexagram});
+  final bool? hasGuide;
+
+  const ZhouyiDetailPage({
+    super.key,
+    required this.hexagram,
+    this.hasGuide,
+  });
+
+  @override
+  State<ZhouyiDetailPage> createState() => _ZhouyiDetailPageState();
+}
+
+class _ZhouyiDetailPageState extends State<ZhouyiDetailPage> {
+  late bool _hasGuide;
+
+  ZhouyiHexagram get hexagram => widget.hexagram;
+
+  @override
+  void initState() {
+    super.initState();
+    _hasGuide = widget.hasGuide ??
+        ZhouyiGuideRegistry.instance.hasGuideCached(hexagram.number);
+    if (widget.hasGuide == null) {
+      _loadGuideAvailability();
+    }
+  }
+
+  Future<void> _loadGuideAvailability() async {
+    final numbers =
+        await ZhouyiGuideRegistry.instance.loadAvailableHexagrams();
+    final available = numbers.contains(hexagram.number);
+    if (mounted && available != _hasGuide) {
+      setState(() => _hasGuide = available);
+    }
+  }
+
+  void _openAnimatedGuide() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => ZhouyiGuidePage(hexagram: hexagram),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -26,6 +71,10 @@ class ZhouyiDetailPage extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             _buildHeader(),
+            if (_hasGuide) ...[
+              const SizedBox(height: 14),
+              _buildAnimatedGuideEntry(),
+            ],
             const SizedBox(height: 14),
             _buildTrigrams(),
             const SizedBox(height: 14),
@@ -38,6 +87,87 @@ class ZhouyiDetailPage extends StatelessWidget {
             _buildPlainText(),
           ],
         ),
+      ),
+    );
+  }
+
+  /// 离线交互动画精解入口卡片
+  Widget _buildAnimatedGuideEntry() {
+    return ClassicalCard(
+      key: Key('zhouyi_animated_guide_${hexagram.number}'),
+      onTap: _openAnimatedGuide,
+      padding: const EdgeInsets.all(14),
+      child: Row(
+        children: [
+          Container(
+            width: 44,
+            height: 44,
+            decoration: BoxDecoration(
+              color: GuoXueColors.primary.withOpacity(0.12),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(
+                color: GuoXueColors.gold.withOpacity(0.45),
+              ),
+            ),
+            child: const Icon(
+              Icons.auto_stories_outlined,
+              color: GuoXueColors.primary,
+              size: 24,
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Text(
+                      '沉浸动画精解',
+                      style: GuoXueTypography.body.copyWith(
+                        fontWeight: FontWeight.w700,
+                        color: GuoXueColors.inkBlack,
+                        letterSpacing: 0,
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 1,
+                      ),
+                      decoration: BoxDecoration(
+                        color: GuoXueColors.gold.withOpacity(0.18),
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                      child: Text(
+                        '离线',
+                        style: GuoXueTypography.caption.copyWith(
+                          color: GuoXueColors.primary,
+                          fontSize: 10,
+                          fontWeight: FontWeight.w600,
+                          letterSpacing: 0,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  '卦象动画 · 六爻演义 · 高岛易断 · 邵雍象数 · 梅花体用',
+                  style: GuoXueTypography.caption.copyWith(
+                    color: GuoXueColors.inkGray,
+                    fontSize: 11,
+                    letterSpacing: 0,
+                    height: 1.35,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 6),
+          const Icon(Icons.chevron_right, color: GuoXueColors.primary),
+        ],
       ),
     );
   }

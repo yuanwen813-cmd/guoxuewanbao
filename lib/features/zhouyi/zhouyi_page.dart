@@ -4,6 +4,7 @@ import '../../app/theme/guoxue_typography.dart';
 import '../../shared/widgets/classical_card.dart';
 import '../../shared/widgets/app_back_button.dart';
 import 'zhouyi_models.dart';
+import 'zhouyi_guide_registry.dart';
 import 'zhouyi_repository.dart';
 import 'zhouyi_detail_page.dart';
 
@@ -18,6 +19,7 @@ class ZhouyiPage extends StatefulWidget {
 class _ZhouyiPageState extends State<ZhouyiPage> {
   final _repo = ZhouyiRepository();
   final _searchController = TextEditingController();
+  Set<int> _guideNumbers = const <int>{};
   bool _loading = true;
   String _query = '';
 
@@ -28,8 +30,15 @@ class _ZhouyiPageState extends State<ZhouyiPage> {
   }
 
   Future<void> _init() async {
+    final guidesFuture = ZhouyiGuideRegistry.instance.loadAvailableHexagrams();
     await _repo.init();
-    if (mounted) setState(() => _loading = false);
+    final guides = await guidesFuture;
+    if (mounted) {
+      setState(() {
+        _guideNumbers = guides;
+        _loading = false;
+      });
+    }
   }
 
   @override
@@ -123,7 +132,10 @@ class _ZhouyiPageState extends State<ZhouyiPage> {
       itemCount: hexagrams.length,
       itemBuilder: (context, index) {
         final h = hexagrams[index];
-        return _HexagramTile(hexagram: h);
+        return _HexagramTile(
+          hexagram: h,
+          hasGuide: _guideNumbers.contains(h.number),
+        );
       },
     );
   }
@@ -132,7 +144,12 @@ class _ZhouyiPageState extends State<ZhouyiPage> {
 /// 单个卦列表项
 class _HexagramTile extends StatelessWidget {
   final ZhouyiHexagram hexagram;
-  const _HexagramTile({required this.hexagram});
+  final bool hasGuide;
+
+  const _HexagramTile({
+    required this.hexagram,
+    required this.hasGuide,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -143,7 +160,10 @@ class _HexagramTile extends StatelessWidget {
           Navigator.push(
             context,
             MaterialPageRoute(
-              builder: (_) => ZhouyiDetailPage(hexagram: hexagram),
+              builder: (_) => ZhouyiDetailPage(
+                hexagram: hexagram,
+                hasGuide: hasGuide,
+              ),
             ),
           );
         },
@@ -180,12 +200,45 @@ class _HexagramTile extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    hexagram.name,
-                    style: GuoXueTypography.body.copyWith(
-                      fontWeight: FontWeight.w600,
-                      color: GuoXueColors.inkBlack,
-                    ),
+                  Row(
+                    children: [
+                      Flexible(
+                        child: Text(
+                          hexagram.name,
+                          style: GuoXueTypography.body.copyWith(
+                            fontWeight: FontWeight.w600,
+                            color: GuoXueColors.inkBlack,
+                          ),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      if (hasGuide) ...[
+                        const SizedBox(width: 6),
+                        Container(
+                          key: Key('zhouyi_guide_badge_${hexagram.number}'),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 1,
+                          ),
+                          decoration: BoxDecoration(
+                            color: GuoXueColors.primary.withOpacity(0.12),
+                            borderRadius: BorderRadius.circular(4),
+                            border: Border.all(
+                              color: GuoXueColors.primary.withOpacity(0.32),
+                            ),
+                          ),
+                          child: Text(
+                            '动画精解',
+                            style: GuoXueTypography.caption.copyWith(
+                              color: GuoXueColors.primary,
+                              fontSize: 10,
+                              fontWeight: FontWeight.w600,
+                              letterSpacing: 0,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
                   ),
                   const SizedBox(height: 2),
                   Text(

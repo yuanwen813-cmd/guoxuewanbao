@@ -1,7 +1,7 @@
 name: guoxueapp
 description: 国学万宝匣 - 国学占卜·命理·风水·通书 APP
 publish_to: 'none'
-version: 1.0.0+7
+version: 1.0.0+8
 
 environment:
   sdk: '>=3.2.0 <4.0.0'
@@ -29,6 +29,8 @@ dependencies:
   # ui & share
   flutter_markdown: ^0.6.23
   share_plus: ^7.2.1
+  webview_flutter: 4.8.0
+  webview_flutter_android: ^3.16.4
 
   # utils
   uuid: ^4.2.2
@@ -53,3 +55,4 @@ flutter:
     - assets/data/reference/
     - assets/data/iching/
     - assets/data/calendar/
+    - assets/zhouyi_guides/
