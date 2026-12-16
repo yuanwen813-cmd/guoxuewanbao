@@ -25,9 +25,10 @@ export PATH="$PATH:$FLUTTER_DIR/bin"
 flutter --version
 flutter config --enable-web
 flutter pub get
-rm -rf build/web
+rm -rf .dart_tool/flutter_build build/web
 flutter build web \
   --release \
   --web-renderer html \
   --pwa-strategy=none \
   --dart-define=GUOXUE_API_BASE_URL="$API_BASE_URL"
+rm -rf build/web/canvaskit

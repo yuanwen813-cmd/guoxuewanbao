@@ -32,6 +32,9 @@
   <link rel="icon" type="image/png" href="favicon.png"/>
 
   <title>国学万宝匣</title>
+  <link rel="preload" href="main.dart.js" as="script" fetchpriority="high">
+  <link rel="preload" href="assets/FontManifest.json" as="fetch" crossorigin="anonymous">
+  <link rel="preload" href="assets/fonts/MaterialIcons-Regular.otf" as="font" type="font/otf" crossorigin="anonymous">
   <link rel="manifest" href="manifest.json?v=20260827-compat1">
   <style>
     html, body {
@@ -180,11 +183,17 @@
       });
 
       window.setTimeout(function () {
-        showLoadProblem('加载时间较长，请检查网络后重试；也可更换 Chrome 或 Edge 浏览器。');
+        if (!finished && status && retry && retry.style.display !== 'block') {
+          status.textContent = '首次打开需下载程序资源，正在加载中...';
+        }
+      }, 6000);
+
+      window.setTimeout(function () {
+        showLoadProblem('加载时间较长，仍在努力加载中；如久未进入可点击下方重新加载，或更换 Chrome / Edge 浏览器。');
       }, 20000);
     })();
   </script>
-  <script src="pwa_helper.js?v=20260827-compat1" defer></script>
-  <script src="flutter_bootstrap.js?v=20260827-compat1" async></script>
+  <script src="pwa_helper.js?v=20260827-compat1" defer fetchpriority="low"></script>
+  <script src="flutter_bootstrap.js?v=20260827-compat1" async fetchpriority="high"></script>
 </body>
 </html>

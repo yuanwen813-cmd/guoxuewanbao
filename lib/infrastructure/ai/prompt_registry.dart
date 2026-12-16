@@ -8,7 +8,7 @@ class PromptRegistry {
 
   final Map<String, String> _cache = {};
 
-  /// 初始化：预加载所有 prompt 模板
+  /// 初始化：并行预加载所有 prompt 模板（仅在显式调用时执行，不阻塞应用首屏）
   Future<void> init() async {
     final manifests = [
       'recommend_method',
@@ -18,23 +18,37 @@ class PromptRegistry {
       'almanac_interpret',
     ];
 
-    for (final name in manifests) {
-      try {
-        final yamlStr =
-            await rootBundle.loadString('assets/prompts/$name.yaml');
-        _cache[name] = yamlStr;
-      } catch (_) {
-        // 模板文件可能尚未添加，静默跳过
-      }
-    }
+    await Future.wait([
+      for (final name in manifests) _loadTemplate(name),
+      _loadSafetyRules(),
+    ]);
+  }
 
-    // 加载安全规则
+  Future<String> _loadTemplate(String name) async {
+    final cached = _cache[name];
+    if (cached != null) return cached;
+    try {
+      final yamlStr = await rootBundle.loadString('assets/prompts/$name.yaml');
+      _cache[name] = yamlStr;
+      return yamlStr;
+    } catch (_) {
+      // 模板文件可能尚未添加，静默跳过
+      return '';
+    }
+  }
+
+  Future<String> _loadSafetyRules() async {
+    final cached = _cache['safety_rules'];
+    if (cached != null) return cached;
     try {
       final safety = await rootBundle.loadString(
         'assets/prompts/common/safety_rules.yaml',
       );
       _cache['safety_rules'] = safety;
-    } catch (_) {}
+      return safety;
+    } catch (_) {
+      return _defaultSafetyRules;
+    }
   }
 
   /// 构建解读提示词
@@ -44,8 +58,12 @@ class PromptRegistry {
     required String userQuestion,
   }) async {
     final templateName = '${methodId}_interpret';
-    final template = _cache[templateName] ?? '';
-    final safetyRules = _cache['safety_rules'] ?? '';
+    final loaded = await Future.wait([
+      _loadTemplate(templateName),
+      _loadSafetyRules(),
+    ]);
+    final template = loaded[0];
+    final safetyRules = loaded[1];
 
     final resultStr =
         resultData.entries.map((e) => '${e.key}: ${e.value}').join('\n');
@@ -87,8 +105,12 @@ $resultStr
   Future<String> buildRecommendationPrompt({
     required String userIntent,
   }) async {
-    final template = _cache['recommend_method'] ?? '';
-    final safetyRules = _cache['safety_rules'] ?? '';
+    final loaded = await Future.wait([
+      _loadTemplate('recommend_method'),
+      _loadSafetyRules(),
+    ]);
+    final template = loaded[0];
+    final safetyRules = loaded[1];
 
     return '''
 $safetyRules
