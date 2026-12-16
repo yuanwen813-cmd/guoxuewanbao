@@ -13,20 +13,16 @@ import 'package:guoxueapp/infrastructure/ai/prompt_registry.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  test('web/index.html preloads critical startup assets in parallel', () {
+  test('web/index.html does not double-fetch no-cache main.dart.js via preload',
+      () {
     final index = File('web/index.html').readAsStringSync();
     expect(
       index,
-      contains('<link rel="preload" href="main.dart.js" as="script"'),
+      isNot(contains('rel="preload" href="main.dart.js"')),
     );
     expect(
       index,
-      contains('<link rel="preload" href="assets/FontManifest.json" as="fetch"'),
-    );
-    expect(
-      index,
-      contains(
-          '<link rel="preload" href="assets/fonts/MaterialIcons-Regular.otf" as="font"'),
+      contains('flutter_bootstrap.js?v=20260827-compat1" async fetchpriority="high"'),
     );
   });
 
