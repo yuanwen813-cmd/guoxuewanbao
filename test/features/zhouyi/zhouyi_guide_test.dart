@@ -32,6 +32,8 @@ void main() {
 
   test('all 64 hexagram HTML guides are bundled, ordered, and offline self-contained',
       () {
+    final htmlLinkPattern = RegExp(r'(?:href|value)="([^"]+\.html)"');
+    final hexFilePattern = RegExp(r'^hex_(0[1-9]|[1-5]\d|6[0-4])\.html$');
     for (var n = 1; n <= 64; n++) {
       final padded = n.toString().padLeft(2, '0');
       final file = File('assets/zhouyi_guides/hex_$padded.html');
@@ -43,9 +45,23 @@ void main() {
           reason: 'external script in hex_$padded.html');
       expect(html, isNot(contains('rel="stylesheet" href="http')),
           reason: 'external stylesheet in hex_$padded.html');
+      expect(html, isNot(contains('id="scene-8"')),
+          reason: 'scene-8 should be removed in hex_$padded.html');
+      expect(html, isNot(contains('href="#scene-8"')),
+          reason: 'scene-8 nav link should be removed in hex_$padded.html');
+      expect(html, isNot(contains('class="cite"')),
+          reason: 'cite superscript should be removed in hex_$padded.html');
+      final links = htmlLinkPattern.allMatches(html).toList();
+      expect(links.length, greaterThanOrEqualTo(66),
+          reason: 'expected switcher and cross-links in hex_$padded.html');
+      for (final m in links) {
+        expect(hexFilePattern.hasMatch(m.group(1)!), isTrue,
+            reason: 'non-hex link ${m.group(1)} in hex_$padded.html');
+      }
     }
     final hex37 = File('assets/zhouyi_guides/hex_37.html').readAsStringSync();
     expect(hex37, contains('第37卦 风火家人'));
+    expect(hex37, contains('<option value="hex_37.html" selected>'));
   });
 
   test('ZhouyiGuideRegistry discovers all 64 hexagrams from AssetManifest',

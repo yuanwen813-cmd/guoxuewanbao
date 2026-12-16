@@ -8,21 +8,33 @@ Widget buildZhouyiGuideView({
   required int hexagramNumber,
   required String assetPath,
   required String webUrl,
+  ValueChanged<String>? onTitleChanged,
 }) {
-  return _NativeZhouyiGuideView(assetPath: assetPath);
+  return _NativeZhouyiGuideView(
+    assetPath: assetPath,
+    onTitleChanged: onTitleChanged,
+  );
 }
 
 class _NativeZhouyiGuideView extends StatefulWidget {
   final String assetPath;
+  final ValueChanged<String>? onTitleChanged;
 
-  const _NativeZhouyiGuideView({required this.assetPath});
+  const _NativeZhouyiGuideView({
+    required this.assetPath,
+    this.onTitleChanged,
+  });
 
   @override
   State<_NativeZhouyiGuideView> createState() => _NativeZhouyiGuideViewState();
 }
 
 class _NativeZhouyiGuideViewState extends State<_NativeZhouyiGuideView> {
+  static final RegExp _hexAssetLinkPattern =
+      RegExp(r'(?:^|/)hex_(\d{2})\.html(?:#.*)?$');
+
   WebViewController? _controller;
+  late String _currentAssetPath = widget.assetPath;
   bool _loading = true;
   String? _error;
 
@@ -44,8 +56,17 @@ class _NativeZhouyiGuideViewState extends State<_NativeZhouyiGuideView> {
       ..setBackgroundColor(const Color(0xFFFAF7EF))
       ..setNavigationDelegate(
         NavigationDelegate(
-          onPageFinished: (_) {
-            if (mounted) setState(() => _loading = false);
+          onPageFinished: (_) async {
+            if (!mounted) return;
+            setState(() => _loading = false);
+            try {
+              final title = await _controller?.getTitle();
+              if (title != null && title.isNotEmpty) {
+                widget.onTitleChanged?.call(title);
+              }
+            } catch (_) {
+              // Ignore title read failures on older WebView builds.
+            }
           },
           onWebResourceError: (error) {
             if (error.isForMainFrame == true && mounted) {
@@ -61,13 +82,34 @@ class _NativeZhouyiGuideViewState extends State<_NativeZhouyiGuideView> {
               _copyExternalLink(url);
               return NavigationDecision.prevent;
             }
+            // Intercept internal hex_XX.html switches (dropdown / prev-next / 动爻变卦 / 互错综)
+            // and load via loadFlutterAsset so switching works reliably on all Android/iOS WebViews.
+            final match = _hexAssetLinkPattern.firstMatch(url);
+            if (match != null) {
+              final nextAsset = 'assets/zhouyi_guides/hex_${match.group(1)}.html';
+              if (nextAsset != _currentAssetPath) {
+                _loadHexAsset(nextAsset);
+                return NavigationDecision.prevent;
+              }
+            }
             return NavigationDecision.navigate;
           },
         ),
       );
 
     _controller = controller;
-    controller.loadFlutterAsset(widget.assetPath).catchError((_) {
+    _loadHexAsset(_currentAssetPath);
+  }
+
+  void _loadHexAsset(String assetPath) {
+    _currentAssetPath = assetPath;
+    if (mounted) {
+      setState(() {
+        _loading = true;
+        _error = null;
+      });
+    }
+    _controller?.loadFlutterAsset(assetPath).catchError((_) {
       if (mounted) {
         setState(() {
           _loading = false;
@@ -82,7 +124,7 @@ class _NativeZhouyiGuideViewState extends State<_NativeZhouyiGuideView> {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
-        content: Text('文献出处链接已复制，可在系统浏览器中打开核对'),
+        content: Text('链接已复制，可在系统浏览器中打开'),
         duration: Duration(seconds: 2),
       ),
     );
