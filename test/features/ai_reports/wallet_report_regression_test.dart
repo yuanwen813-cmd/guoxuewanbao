@@ -20,6 +20,10 @@ WalletState accountA() => WalletState(balanceCents: 1000, transactions: [
     ]);
 
 class AuditApi extends ServerWalletApi {
+  @override
+  Future<ServerAiFollowupThread> fetchAiReportFollowups(
+          String reportId) async =>
+      const ServerAiFollowupThread();
   WalletState response = accountA();
   Completer<WalletState>? delayedFetch;
   bool failFetch = false;

@@ -8,6 +8,10 @@ import 'package:guoxueapp/features/auth/auth_store.dart';
 import 'package:guoxueapp/features/wallet/server_wallet_api.dart';
 
 class ReportsApi extends ServerWalletApi {
+  @override
+  Future<ServerAiFollowupThread> fetchAiReportFollowups(
+          String reportId) async =>
+      const ServerAiFollowupThread();
   final pages = <int>[];
   final opened = <String>[];
   Completer<List<ServerAiReport>>? nextPage;

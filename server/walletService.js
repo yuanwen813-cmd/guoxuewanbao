@@ -25,11 +25,31 @@ function mapTransaction(row) {
     refType: row.ref_type,
     refId: row.ref_id,
     outTradeNo: row.out_trade_no,
-    note: row.type === 'recharge' ? '积分充值'
-      : row.type === 'ai_debit' ? 'AI 解析扣积分'
-      : row.type === 'ai_refund' ? 'AI 解析失败退积分'
-      : row.note,
+    note: transactionNote(row),
     createdAt: row.created_at,
+  };
+}
+
+function transactionNote(row) {
+  const followup = row.ref_type === 'ai_report_followup';
+  if (row.type === 'recharge') return '积分充值';
+  if (row.type === 'ai_debit') return followup ? 'AI 追问扣积分' : 'AI 解析扣积分';
+  if (row.type === 'ai_refund') return followup ? 'AI 追问失败退积分' : 'AI 解析失败退积分';
+  return row.note;
+}
+
+function mapAiReportFollowup(row) {
+  if (!row) return null;
+  return {
+    id: row.id,
+    reportId: row.report_order_id,
+    question: row.question || '',
+    answer: row.status === 'completed' ? (row.answer || '') : '',
+    priceCents: Number(row.price_cents || 0),
+    status: row.status,
+    errorMessage: row.status === 'refunded' ? (row.error_message || null) : null,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
   };
 }
 
@@ -494,24 +514,164 @@ async function getTodayDailyReport(userId, { supabaseClient } = {}) {
   return { ...mapAiReportOrder(data), source: data.question_result_json || {} };
 }
 
+function followupSchemaMissing(error) {
+  const text = `${error?.code || ''} ${error?.message || ''}`;
+  return /PGRST202|PGRST205|42P01|42883|ai_report_followup/.test(text);
+}
+
+// Server-only: includes the original prompt snapshot used as follow-up context.
+async function getAiReportContextForUser({ userId, orderId, supabaseClient }) {
+  const supabase = supabaseClient || getSupabaseServiceClient();
+  const { data, error } = await supabase
+    .from('ai_report_orders')
+    .select('id, user_id, product_id, report_type, status, prompt_snapshot, result_text')
+    .eq('user_id', userId)
+    .eq('id', orderId)
+    .maybeSingle();
+  if (error) throw new HttpError(500, '报告读取失败', error.message);
+  if (!data) throw new HttpError(404, '报告不存在');
+  return data;
+}
+
+async function listAiReportFollowups({ userId, orderId, supabaseClient }) {
+  const supabase = supabaseClient || getSupabaseServiceClient();
+  const { error: expiryError } = await supabase.rpc('expire_stale_ai_report_followups', {
+    p_user_id: userId,
+  });
+  if (expiryError) {
+    if (followupSchemaMissing(expiryError)) {
+      throw new HttpError(503, 'AI 追问功能正在升级，请稍后再试');
+    }
+    throw new HttpError(503, '追问记录暂时无法读取，请稍后重试');
+  }
+  const { data, error } = await supabase
+    .from('ai_report_followups')
+    .select('*')
+    .eq('user_id', userId)
+    .eq('report_order_id', orderId)
+    .order('created_at', { ascending: true })
+    .limit(100);
+  if (error) throw new HttpError(503, '追问记录暂时无法读取，请稍后重试');
+  return (data || []).map(mapAiReportFollowup);
+}
+
+async function createAiReportFollowupDebit({
+  userId, orderId, question, priceCents, maxCount, requestId, supabaseClient,
+}) {
+  const supabase = supabaseClient || getSupabaseServiceClient();
+  const { data, error } = await supabase.rpc('create_ai_report_followup_once', {
+    p_user_id: userId,
+    p_report_order_id: orderId,
+    p_question: question,
+    p_price_cents: priceCents,
+    p_max_count: maxCount,
+    p_request_id: requestId,
+  });
+  if (error) {
+    const message = String(error.message || '');
+    if (message.includes('INSUFFICIENT_BALANCE')) {
+      throw new HttpError(402, '积分不足，请先充值后再追问');
+    }
+    if (message.includes('AI_FOLLOWUP_LIMIT_REACHED')) {
+      throw new HttpError(409, `这份解析的追问次数已用完（最多 ${maxCount} 次），如有新的问题建议重新起卦或生成新的解析`);
+    }
+    if (message.includes('AI_FOLLOWUP_IN_PROGRESS')) {
+      throw new HttpError(409, '上一个追问正在回答中，请稍候再提问');
+    }
+    if (message.includes('AI_REPORT_NOT_COMPLETED')) {
+      throw new HttpError(409, '解析尚未完成，完成后才能追问');
+    }
+    if (message.includes('AI_REPORT_NOT_FOUND')) {
+      throw new HttpError(404, '报告不存在');
+    }
+    if (message.includes('REQUEST_ID_CONFLICT')) {
+      throw new HttpError(409, '追问内容已改变，请重新提交');
+    }
+    if (followupSchemaMissing(error)) {
+      throw new HttpError(503, 'AI 追问功能正在升级，请稍后再试（本次未扣积分）');
+    }
+    throw new HttpError(503, '追问提交状态暂无法确认，请稍后刷新查看；重试不会重复扣积分');
+  }
+  return {
+    followup: mapAiReportFollowup(data.followup),
+    wallet: mapWallet(data.wallet),
+    alreadyPending: Boolean(data.already_pending),
+    usedCount: Number(data.used_count || 0),
+  };
+}
+
+async function completeAiReportFollowup({
+  followupId, answer, model, usage, supabaseClient,
+}) {
+  const normalized = String(answer || '').trim();
+  if (!normalized) throw new HttpError(424, 'AI 服务未返回有效内容');
+  const supabase = supabaseClient || getSupabaseServiceClient();
+  const { data, error } = await supabase.rpc('complete_ai_report_followup', {
+    p_followup_id: followupId,
+    p_answer: normalized,
+    p_model: model || null,
+    p_request_tokens: usage?.prompt_tokens || null,
+    p_response_tokens: usage?.completion_tokens || null,
+  });
+  if (error) throw new HttpError(500, 'AI 追问保存失败', error.message);
+  return { followup: mapAiReportFollowup(data.followup), wallet: mapWallet(data.wallet) };
+}
+
+async function refundAiReportFollowup({
+  followupId, errorMessage, model, supabaseClient,
+}) {
+  const supabase = supabaseClient || getSupabaseServiceClient();
+  const { data, error } = await supabase.rpc('refund_ai_report_followup', {
+    p_followup_id: followupId,
+    p_error_message: errorMessage || 'AI 调用失败，积分已自动退回',
+    p_model: model || null,
+  });
+  if (error) throw new HttpError(500, 'AI 追问积分退回处理失败', error.message);
+  return {
+    followup: mapAiReportFollowup(data.followup),
+    wallet: mapWallet(data.wallet),
+    alreadyRefunded: Boolean(data.already_refunded),
+  };
+}
+
+async function getAiReportFollowupForUser({ userId, followupId, supabaseClient }) {
+  const supabase = supabaseClient || getSupabaseServiceClient();
+  const { data, error } = await supabase
+    .from('ai_report_followups')
+    .select('*')
+    .eq('user_id', userId)
+    .eq('id', followupId)
+    .single();
+  if (error) throw new HttpError(404, '追问记录不存在');
+  return mapAiReportFollowup(data);
+}
+
 module.exports = {
   cancelRechargeOrderForUser,
+  completeAiReportFollowup,
   createAiReportDebit,
+  createAiReportFollowupDebit,
   createQueuedAiReportDebit,
   completeAiReport,
   createRechargeOrder,
   grantRegistrationBonusIfEligible,
+  getAiReportContextForUser,
+  getAiReportFollowupForUser,
   getAiReportForUser,
   getTodayDailyReport,
   getRechargeOrderForUser,
   getWallet,
   isInvalidAiReportText,
+  listAiReportFollowups,
   listAiReportsForUser,
+  mapAiReportFollowup,
   reconcileEmptyAiReportsForUser,
   insertPaymentNotifyLog,
   listWalletTransactions,
   markPaymentNotifyLog,
   markRechargePaid,
   refundAiReport,
+  refundAiReportFollowup,
+  transactionNote,
   updateRechargeOrderPayment,
 };

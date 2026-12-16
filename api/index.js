@@ -1,4 +1,5 @@
 const { generateAiReport, getAiReportDetail } = require('../server/aiReportService');
+const { askFollowup, listFollowups } = require('../server/aiFollowupService');
 const {
   adjustWallet,
   getAdminDashboard,
@@ -378,6 +379,31 @@ const routes = {
       pageSize: url.searchParams.get('pageSize') ?? 50,
     });
     sendJson(res, 200, { ok: true, reports });
+  }),
+
+  'ai-report-followups': handleApi(['GET'], async (req, res) => {
+    const current = await requireUser(req);
+    const url = parseUrl(req);
+    const thread = await listFollowups({
+      userId: current.appUser.id,
+      reportId: url.searchParams.get('reportId'),
+    });
+    sendJson(res, 200, { ok: true, ...thread });
+  }),
+
+  'ai-report-followup-ask': handleApi(['POST'], async (req, res) => {
+    const current = await requireUser(req);
+    assertRequestRateLimit(req, {
+      name: `ai-report-followup-ask:${current.appUser.id}`,
+      max: 30,
+      windowMs: 10 * 60 * 1000,
+      message: '追问过于频繁，请稍后再试',
+    });
+    const result = await askFollowup({
+      userId: current.appUser.id,
+      body: await readJson(req),
+    });
+    sendJson(res, result.pending ? 202 : 200, { ok: true, ...result });
   }),
 
   'admin-auth-send-code': handleApi(['POST'], async (req, res) => {

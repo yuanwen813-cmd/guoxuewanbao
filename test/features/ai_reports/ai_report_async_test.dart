@@ -28,6 +28,10 @@ class DailyHistory extends HistoryService {
 }
 
 class DailyApi extends ServerWalletApi {
+  @override
+  Future<ServerAiFollowupThread> fetchAiReportFollowups(
+          String reportId) async =>
+      const ServerAiFollowupThread();
   ServerAiReport? daily;
   Completer<ServerAiReport?>? waiting;
   int dailyReads = 0;

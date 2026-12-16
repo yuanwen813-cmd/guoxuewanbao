@@ -93,12 +93,14 @@ function handleApi(allowedMethods, handler) {
       const statusCode = error.statusCode || 500;
       const refunded = error.details?.refunded === true
         && error.details?.report?.status === 'refunded';
+      const followupRefunded = error.details?.followupRefunded === true;
       const message = refunded
         ? (error.details?.deliveryReason === 'refusal_only'
           ? `本次未完成解析，${Number(error.details.report.priceCents) / 100} 积分已退回。你可以修改问题后重新解析。`
           : String(error.message || '').includes('解析超时')
           ? 'AI 解析超时，本次积分已自动退回。请在积分流水核对后重试。'
           : 'AI 解析失败，本次积分已自动退回。请在积分流水核对后重试。')
+        : followupRefunded ? error.message
         : statusCode >= 500 ? '服务端处理失败，请稍后再试' : error.message;
       const body = {
         ok: false,
@@ -106,6 +108,8 @@ function handleApi(allowedMethods, handler) {
       };
       if (error.details?.wallet) body.wallet = error.details.wallet;
       if (error.details?.report) body.report = error.details.report;
+      if (error.details?.followup) body.followup = error.details.followup;
+      if (followupRefunded) body.refunded = true;
       if (!isProductionRuntime() && error.details) {
         body.details = error.details;
       }

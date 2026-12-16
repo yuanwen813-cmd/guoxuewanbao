@@ -3,6 +3,7 @@ const { verifyPhoneCode, sendPhoneCode, normalizePhone } = require('./auth');
 const { HttpError } = require('./response');
 const { getSupabaseServiceClient } = require('./supabaseClient');
 const { getClientIp } = require('./security');
+const { mapAiReportFollowup, transactionNote } = require('./walletService');
 
 const adminRoles = new Set(['super_admin', 'finance', 'support', 'content', 'viewer']);
 
@@ -187,10 +188,7 @@ function mapTransaction(row) {
     refType: row.ref_type,
     refId: row.ref_id,
     outTradeNo: row.out_trade_no,
-    note: row.type === 'recharge' ? '积分充值'
-      : row.type === 'ai_debit' ? 'AI 解析扣积分'
-      : row.type === 'ai_refund' ? 'AI 解析失败退积分'
-      : row.note,
+    note: transactionNote(row),
     createdAt: row.created_at,
   };
 }
@@ -528,7 +526,23 @@ async function getAiReportDetailForAdmin({ orderId }) {
     .eq('id', orderId)
     .single();
   if (error) throw new HttpError(404, 'AI report not found');
-  return mapAiReport(data, { includeText: true });
+  const report = mapAiReport(data, { includeText: true });
+  const { data: followups, error: followupError } = await supabase
+    .from('ai_report_followups')
+    .select('*')
+    .eq('report_order_id', orderId)
+    .order('created_at', { ascending: true })
+    .limit(100);
+  // Older databases without the follow-up migration still show the report.
+  report.followups = followupError ? [] : (followups || []).map((row) => ({
+    ...mapAiReportFollowup(row),
+    answer: row.answer || '',
+    errorMessage: row.error_message || null,
+    model: row.model || null,
+    requestTokens: row.request_tokens,
+    responseTokens: row.response_tokens,
+  }));
+  return report;
 }
 
 async function adjustWallet({ admin, userId, amountCents, reason, req }) {

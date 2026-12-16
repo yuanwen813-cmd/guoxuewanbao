@@ -18,6 +18,7 @@ import '../wallet/wallet_store.dart';
 import 'ai_report_product_config.dart';
 import 'ai_report_prompt_builder.dart';
 import 'ai_report_content.dart';
+import 'ai_report_followup_section.dart';
 
 class AiReportProductPanel extends ConsumerStatefulWidget {
   final String featureKey;
@@ -425,6 +426,7 @@ class _AiReportProductPanelState extends ConsumerState<AiReportProductPanel> {
                 onGenerate: () => _generateReport(config),
                 onOpenReports: () => context.push('/my-reports'),
                 onFeedback: (rating) => _submitFeedback(config.id, rating),
+                followupApi: _visibleUserId == null ? null : _api,
                 onEditQuestion: () {
                   _focusNode.requestFocus();
                   final target = _focusNode.context;
@@ -646,6 +648,7 @@ class _AiReportProductTile extends StatelessWidget {
   final VoidCallback onOpenReports;
   final ValueChanged<String> onFeedback;
   final VoidCallback onEditQuestion;
+  final ServerWalletApi? followupApi;
 
   const _AiReportProductTile({
     required this.config,
@@ -660,6 +663,7 @@ class _AiReportProductTile extends StatelessWidget {
     required this.onOpenReports,
     required this.onFeedback,
     required this.onEditQuestion,
+    this.followupApi,
   });
 
   @override
@@ -841,6 +845,12 @@ class _AiReportProductTile extends StatelessWidget {
                 ],
               ),
             ],
+            if (reportId?.isNotEmpty == true && followupApi != null)
+              AiReportFollowupSection(
+                key: ValueKey('ai_followup_$reportId'),
+                api: followupApi!,
+                reportId: reportId!,
+              ),
           ],
         ],
       ),

@@ -239,6 +239,59 @@ class ServerWalletApi {
     }
   }
 
+  Future<ServerAiFollowupThread> fetchAiReportFollowups(String reportId) async {
+    try {
+      final response = await _dio.get<Map<String, dynamic>>(
+        '/api/ai-report-followups',
+        queryParameters: {'reportId': reportId},
+        options: await _authOptions(),
+      );
+      return ServerAiFollowupThread.fromJson(
+          response.data ?? const <String, dynamic>{});
+    } on DioException catch (error) {
+      throw ServerWalletException.fromDio(error);
+    }
+  }
+
+  Future<ServerAiFollowupAskResult> askAiReportFollowup({
+    required String reportId,
+    required String question,
+    required String requestId,
+    required int expectedPointsCenti,
+  }) async {
+    try {
+      final response = await _dio.post<Map<String, dynamic>>(
+        '/api/ai-report-followup-ask',
+        data: {
+          'reportId': reportId,
+          'question': question,
+          'requestId': requestId,
+          'expectedPointsCenti': expectedPointsCenti,
+        },
+        options: (await _authOptions()).copyWith(
+          receiveTimeout: const Duration(seconds: 330),
+        ),
+      );
+      final data = response.data ?? const <String, dynamic>{};
+      return ServerAiFollowupAskResult(
+        followup: ServerAiFollowup.fromJson(
+            data['followup'] as Map<String, dynamic>? ?? const {}),
+        wallet: _walletFromResponse(data),
+        pending: data['pending'] == true,
+        usedCount: data['usedCount'] as int? ?? 0,
+        maxCount: data['maxCount'] as int? ?? 10,
+      );
+    } on DioException catch (error) {
+      final wallet = _maybeWalletFromResponse(error.response?.data);
+      if (error.type == DioExceptionType.receiveTimeout) {
+        throw const ServerWalletException(
+          '等待回答超时，服务端可能仍在处理。请稍后刷新查看，重复提交同一问题不会重复扣积分。',
+        );
+      }
+      throw ServerWalletException.fromDio(error, wallet: wallet);
+    }
+  }
+
   Future<Options> _authOptions() async {
     final token = await _tokenProvider?.call();
     if (token == null || token.isEmpty) {
@@ -324,6 +377,89 @@ class ServerAiReport {
             ? json['source'] as Map<String, dynamic>
             : const {},
       );
+}
+
+class ServerAiFollowup {
+  final String id;
+  final String question;
+  final String answer;
+  final String status;
+  final int priceCents;
+  final String? errorMessage;
+  final DateTime? createdAt;
+
+  const ServerAiFollowup({
+    required this.id,
+    required this.question,
+    required this.answer,
+    required this.status,
+    required this.priceCents,
+    this.errorMessage,
+    this.createdAt,
+  });
+
+  bool get completed => status == 'completed' && answer.trim().isNotEmpty;
+  bool get generating => status == 'generating';
+  bool get refunded => status == 'refunded';
+
+  factory ServerAiFollowup.fromJson(Map<String, dynamic> json) =>
+      ServerAiFollowup(
+        id: json['id'] as String? ?? '',
+        question: json['question'] as String? ?? '',
+        answer: json['answer'] as String? ?? '',
+        status: json['status'] as String? ?? '',
+        priceCents: json['priceCents'] as int? ?? 0,
+        errorMessage: json['errorMessage'] as String?,
+        createdAt: DateTime.tryParse(json['createdAt'] as String? ?? ''),
+      );
+}
+
+class ServerAiFollowupThread {
+  final List<ServerAiFollowup> items;
+  final int usedCount;
+  final int maxCount;
+  final int priceCents;
+  final int questionMaxChars;
+
+  const ServerAiFollowupThread({
+    this.items = const [],
+    this.usedCount = 0,
+    this.maxCount = 10,
+    this.priceCents = 100,
+    this.questionMaxChars = 300,
+  });
+
+  factory ServerAiFollowupThread.fromJson(Map<String, dynamic> json) {
+    final rows = json['items'];
+    return ServerAiFollowupThread(
+      items: rows is List
+          ? rows
+              .whereType<Map<String, dynamic>>()
+              .map(ServerAiFollowup.fromJson)
+              .toList()
+          : const [],
+      usedCount: json['usedCount'] as int? ?? 0,
+      maxCount: json['maxCount'] as int? ?? 10,
+      priceCents: json['priceCents'] as int? ?? 100,
+      questionMaxChars: json['questionMaxChars'] as int? ?? 300,
+    );
+  }
+}
+
+class ServerAiFollowupAskResult {
+  final ServerAiFollowup followup;
+  final WalletState wallet;
+  final bool pending;
+  final int usedCount;
+  final int maxCount;
+
+  const ServerAiFollowupAskResult({
+    required this.followup,
+    required this.wallet,
+    required this.pending,
+    required this.usedCount,
+    required this.maxCount,
+  });
 }
 
 class RechargeCreateResult {
@@ -442,8 +578,10 @@ class ServerWalletException implements Exception {
       statusCode: error.response?.statusCode,
       wallet: wallet,
       refunded: data is Map<String, dynamic> &&
-          data['report'] is Map<String, dynamic> &&
-          (data['report'] as Map<String, dynamic>)['status'] == 'refunded',
+          (data['refunded'] == true ||
+              (data['report'] is Map<String, dynamic> &&
+                  (data['report'] as Map<String, dynamic>)['status'] ==
+                      'refunded')),
     );
   }
 

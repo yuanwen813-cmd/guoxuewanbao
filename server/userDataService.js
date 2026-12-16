@@ -258,12 +258,16 @@ async function exportAccountData(userId) {
   const failed = [user, wallet, transactions, recharges, reports]
     .find((result) => result.error);
   if (failed) throw new HttpError(500, '个人数据导出失败', failed.error.message);
+  const followups = await supabase.from('ai_report_followups').select('*')
+    .eq('user_id', userId).order('created_at', { ascending: false }).limit(1000);
+  // Databases without the follow-up migration have no follow-up data to export.
   return buildAccountExportData({
     account: user.data,
     wallet: wallet.data,
     walletTransactions: transactions.data || [],
     rechargeOrders: recharges.data || [],
     aiReports: reports.data || [],
+    aiFollowups: followups.error ? [] : (followups.data || []),
     histories: synced.histories,
     birthProfiles: synced.profiles,
   });
@@ -275,6 +279,7 @@ function buildAccountExportData({
   walletTransactions = [],
   rechargeOrders = [],
   aiReports = [],
+  aiFollowups = [],
   histories = [],
   birthProfiles = [],
 }) {
@@ -317,6 +322,14 @@ function buildAccountExportData({
       resultText: row.result_text || null,
       createdAt: row.created_at || null,
       updatedAt: row.updated_at || null,
+    })),
+    aiFollowups: aiFollowups.map((row) => ({
+      reportId: row.report_order_id || null,
+      question: cleanText(row.question, 1000),
+      answer: row.status === 'completed' ? (row.answer || null) : null,
+      priceCents: Number(row.price_cents || 0),
+      status: row.status || null,
+      createdAt: row.created_at || null,
     })),
     histories: histories.map((row) => ({
       featureName: row.featureName || row.featureId || '问事记录',
